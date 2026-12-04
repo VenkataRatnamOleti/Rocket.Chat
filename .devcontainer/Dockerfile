@@ -1,3 +1,4 @@
+
 FROM mcr.microsoft.com/devcontainers/base:ubuntu-24.04
 
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
@@ -6,7 +7,6 @@ COPY package.json /tmp/package.json
 COPY apps/meteor/.meteor/release /tmp/meteor-release
 
 RUN apt-get update && apt-get install -y \
-    apt-transport-https \
     build-essential \
     ca-certificates \
     curl \
@@ -19,6 +19,7 @@ RUN apt-get update && apt-get install -y \
     make \
     && rm -rf /var/lib/apt/lists/*
 
+# Install the Node.js version required by Rocket.Chat
 ENV NVM_DIR=/usr/local/nvm
 
 RUN mkdir -p "$NVM_DIR" && \
@@ -26,14 +27,17 @@ RUN mkdir -p "$NVM_DIR" && \
     source "$NVM_DIR/nvm.sh" && \
     NODE_VERSION=$(jq -r '.volta.node' /tmp/package.json) && \
     nvm install "$NODE_VERSION" && \
-    ln -s "$NVM_DIR/versions/node/v$NODE_VERSION/bin/node" /usr/local/bin/node && \
-    ln -s "$NVM_DIR/versions/node/v$NODE_VERSION/bin/npm" /usr/local/bin/npm && \
-    ln -s "$NVM_DIR/versions/node/v$NODE_VERSION/bin/npx" /usr/local/bin/npx
+    nvm alias default "$NODE_VERSION"
 
+# IMPORTANT: Make Node and npm available in subsequent Docker layers
+ENV PATH="/usr/local/nvm/versions/node/v24.22.3/bin:${PATH}"
+
+# Install the required Yarn version
 RUN npm install -g corepack@latest && \
     corepack enable && \
     corepack prepare yarn@4.18.1 --activate
 
+# Install the exact Meteor version required by Rocket.Chat
 ENV METEOR_INSTALL=/usr/local/meteor
 
 RUN curl "https://install.meteor.com/?release=$(cat /tmp/meteor-release)" | sh && \
